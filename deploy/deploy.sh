@@ -9,8 +9,8 @@
 #   deploy/deploy.sh status                 service state, health and recent log
 #   deploy/deploy.sh invite ROLE [HANDLE]   create a single-use invitation link
 #   deploy/deploy.sh backup                 copy the newest database snapshot, the hub key and
-#                                           the configuration to $COMBIND_BACKUP_DIR
-#                                           (default ~/COMBIND-backups)
+#                                           the configuration to $COMBIND_BACKUP_DIR/latest
+#                                           (default ~/COMBIND-backups), replacing the last copy
 #   deploy/deploy.sh uninstall              remove service and nginx site (keeps data)
 #
 # What install and update ship, for the server's processor (x86_64 or arm64): the bundle in
@@ -192,24 +192,49 @@ ship() {
   return "$status"
 }
 
+whole_database() {
+  # Whether $1 is a whole SQLite database: its own check where sqlite3 is installed, else its header.
+  if command -v sqlite3 >/dev/null; then
+    [[ $(sqlite3 -readonly "$1" 'PRAGMA quick_check' 2>/dev/null) == ok ]]
+  else
+    [[ $(head -c 15 "$1") == "SQLite format 3" ]]
+  fi
+}
+
 backup() {
-  # The files tree lives only in the hub's database: keep copies away from the server. The hub
+  # The files tree lives only in the hub's database: keep a copy away from the server. The hub
   # snapshots its database daily; this fetches the newest snapshot with the hub key (which opens
-  # the stored Google connections) and the configuration.
-  local dest latest file
-  dest=${COMBIND_BACKUP_DIR:-$HOME/COMBIND-backups}/$(date -u +%Y%m%d-%H%M%S)
+  # the stored Google connections) and the configuration into one folder, latest/. One copy, never
+  # two: the new one replaces the last only once it is whole, and a run cut short leaves the last.
+  local root dest incoming previous latest file
+  root=${COMBIND_BACKUP_DIR:-$HOME/COMBIND-backups}
+  dest=$root/latest
+  incoming=$root/.incoming
+  previous=$root/.previous
   latest=$(over_ssh ssh "$target" \
     'ls -1 /var/lib/combind/backups/hub-*.sqlite3 2>/dev/null | tail -n 1')
   if [[ -z $latest ]]; then
     echo "error: no snapshot on the server yet (the hub takes the first within minutes of starting)" >&2
     exit 1
   fi
-  (umask 077 && mkdir -p "$dest")
+  # A run cut short between the two moves below left the last copy aside: it goes back first.
+  if [[ -d $previous && ! -d $dest ]]; then mv "$previous" "$dest"; fi
+  rm -rf "$incoming" "$previous"
+  (umask 077 && mkdir -p "$incoming")
   for file in "$latest" /var/lib/combind/hub.key /etc/combind/hub.toml; do
-    over_ssh scp -q "$target:$file" "$dest/"
+    over_ssh scp -q "$target:$file" "$incoming/"
   done
-  chmod 600 "$dest"/*
-  echo "==> saved to $dest — keep it private: hub.key opens the stored Google connections" >&2
+  chmod 600 "$incoming"/*
+  if ! whole_database "$incoming/$(basename "$latest")"; then
+    rm -rf "$incoming"
+    echo "error: the copied snapshot is damaged; the last copy in $dest stays as it was" >&2
+    exit 1
+  fi
+  if [[ -d $dest ]]; then mv "$dest" "$previous"; fi
+  mv "$incoming" "$dest"
+  rm -rf "$previous"
+  echo "==> saved $(basename "$latest") to $dest, replacing the last copy — keep it private:" \
+    "hub.key opens the stored Google connections" >&2
 }
 
 case ${1:-} in

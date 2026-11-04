@@ -33,11 +33,12 @@ Which encrypted pieces make which file lives only in the server's database. The 
 it every day (the last seven are kept), but keep copies **off** the server too:
 
 ```sh
-deploy/deploy.sh backup     # → ~/COMBIND-backups/<time>/
+deploy/deploy.sh backup     # → ~/COMBIND-backups/latest/
 ```
 
-It copies the newest snapshot, the *hub key* and the configuration. Keep that folder private: the
-hub key opens the server's stored Google connections.
+It copies the newest snapshot, the *hub key* and the configuration, replacing the last copy once
+the new one checks out whole — so there is always exactly one. Keep that folder private: the hub
+key opens the server's stored Google connections.
 
 ## Moving to another server
 
@@ -81,5 +82,5 @@ from the old Mac, if it was backed up:
 |---|---|---|
 | Your password and authenticator | you | your recovery codes or recovery key get you back in |
 | Your recovery key | you, on paper | with the password lost too, nobody can open your files — by design |
-| The hub key | the server, and your `deploy/deploy.sh backup` copies | nobody can sign in and no Google account can be reached |
+| The hub key | the server, and your `deploy/deploy.sh backup` copy | nobody can sign in and no Google account can be reached |
 | The Google client secret | `/etc/combind/hub.toml` on the server | create a new one in Google Cloud |

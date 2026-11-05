@@ -60,6 +60,13 @@ and what to do when something is wrong.
 
 Found a security problem? Please report it privately — see [SECURITY.md](SECURITY.md).
 
+## Your data stays yours
+
+No service of ours is involved: SYCLONE CLOUD runs on your Mac, your server and your Google
+accounts, and sends nothing to us — no telemetry, no analytics, no account with us.
+**[Check it yourself](docs/privacy.md):** the complete list of where each part connects, and the
+commands that show it on your own machines.
+
 ## Licence
 
 SYCLONE CLOUD is free to use, but not open source — see [LICENSE](LICENSE). It is built

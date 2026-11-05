@@ -9,3 +9,11 @@ others.
 
 Only the latest release receives security fixes. To update, see
 [docs/operations.md](docs/operations.md).
+
+## How it has been checked
+
+- **[What was attacked, and what held](docs/security-tested.md)** — an adversarial test of the
+  server: what was tried, the protections confirmed, and every finding.
+- **[Your data stays yours](docs/privacy.md)** — where each part connects, and how to verify on
+  your own machines that nothing reaches us.
+- **[Changelog](CHANGELOG.md)** — what each release changed, security fixes included.

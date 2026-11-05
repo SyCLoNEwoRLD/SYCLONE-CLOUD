@@ -67,6 +67,10 @@ accounts, and sends nothing to us — no telemetry, no analytics, no account wit
 **[Check it yourself](docs/privacy.md):** the complete list of where each part connects, and the
 commands that show it on your own machines.
 
+The server was also put through a hard, adversarial security test — four independent testers
+attacking it at once. No critical, high, or medium problem was found, and nothing exposed one
+user's data to another. **[What was attacked, and what held](docs/security-tested.md).**
+
 ## Licence
 
 SYCLONE CLOUD is free to use, but not open source — see [LICENSE](LICENSE). It is built

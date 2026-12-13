@@ -28,8 +28,10 @@ readonly CURRENT=$PREFIX/current
 readonly CONFIG_DIR=/etc/combind
 readonly DATA_DIR=/var/lib/combind
 readonly ACME_ROOT=/var/www/combind-acme
-# Named to sort after every existing site: without an explicit `default_server`, nginx makes the
-# first server it reads for a port that port's default, and COMBIND must never become it.
+# Named to sort late: without an explicit `default_server`, nginx makes the first server it reads
+# for a port that port's default, and COMBIND must never become it. Sites of other services may
+# sort after it (a mail server's `zzzz-…` is read last on purpose), but at least one must come before it.
+# Each nginx change also compares every port's default server before and after (DISCOVER_SITES).
 readonly SITE_AVAILABLE=/etc/nginx/sites-available/zzz-combind
 readonly SITE_ENABLED=/etc/nginx/sites-enabled/zzz-combind
 readonly PROXY_SNIPPET=/etc/nginx/snippets/combind-proxy.conf
@@ -151,11 +153,12 @@ nginx_layout_ok() {
   grep -qE '^\s*include\s+/etc/nginx/sites-enabled/\*;' <<<"$config"
 }
 
-last_site_ok() {
-  # COMBIND's site must be the last one nginx reads (see SITE_AVAILABLE).
-  local last
-  last=$(find /etc/nginx/sites-enabled -mindepth 1 -maxdepth 1 ! -name "$(basename "$SITE_ENABLED")" -printf '%f\n' | LC_ALL=C sort | tail -n 1)
-  [[ -z $last || $(printf '%s\n%s\n' "$last" "$(basename "$SITE_ENABLED")" | LC_ALL=C sort | tail -n 1) == "$(basename "$SITE_ENABLED")" ]]
+not_first_site_ok() {
+  # Another site must be read before COMBIND's, so COMBIND is never a port's default server (see
+  # SITE_AVAILABLE); sites read after it are fine.
+  local first
+  first=$(find /etc/nginx/sites-enabled -mindepth 1 -maxdepth 1 ! -name "$(basename "$SITE_ENABLED")" -printf '%f\n' | LC_ALL=C sort | head -n 1)
+  [[ -n $first && $(printf '%s\n%s\n' "$first" "$(basename "$SITE_ENABLED")" | LC_ALL=C sort | head -n 1) == "$first" ]]
 }
 
 host_names_taken() {
@@ -197,7 +200,7 @@ preflight() {
   if nginx -t >/dev/null 2>&1; then echo "    configuration test passes"; else warn "nginx -t fails right now"; fi
   if nginx_layout_ok; then echo "    sites-enabled layout: yes"; else warn "nginx does not include /etc/nginx/sites-enabled/*"; fi
   echo "    enabled sites (read in this order): $(find /etc/nginx/sites-enabled -mindepth 1 -maxdepth 1 -printf '%f ' | tr ' ' '\n' | LC_ALL=C sort | tr '\n' ' ')"
-  if last_site_ok; then echo "    $(basename "$SITE_ENABLED") will be read last"; else warn "a site sorts after $(basename "$SITE_ENABLED")"; fi
+  if not_first_site_ok; then echo "    $(basename "$SITE_ENABLED") is not read first"; else warn "no site is read before $(basename "$SITE_ENABLED"): COMBIND would be a default server"; fi
   echo "    explicit default servers: $(nginx -T 2>/dev/null | grep -cE '^\s*listen\s.*default_server')"
   echo "    listen directives in use:"
   nginx -T 2>/dev/null | grep -E '^\s*listen\s' | sed -E 's/^\s+//' | sort | uniq -c | sed 's/^/      /'
@@ -250,15 +253,16 @@ restore_nginx() {
 # and stops.
 apply_nginx_site() {
   local source=$1 before after backup_site="" backup_snippet=""
-  nginx -t >/dev/null 2>&1 || die "nginx -t fails before any change; leaving nginx alone"
-  nginx_layout_ok || die "nginx does not include /etc/nginx/sites-enabled/*; leaving nginx alone"
-  last_site_ok || die "another site sorts after $(basename "$SITE_ENABLED"); refusing to change nginx"
+  # Nothing to change: nginx is not touched at all.
   if [[ -f $SITE_AVAILABLE ]] && cmp -s "$source" "$SITE_AVAILABLE" &&
     [[ -f $PROXY_SNIPPET ]] && cmp -s "$STAGE/deploy/nginx/combind-proxy.conf" "$PROXY_SNIPPET" &&
     [[ -L $SITE_ENABLED ]]; then
     log "nginx: COMBIND site already up to date"
     return
   fi
+  nginx -t >/dev/null 2>&1 || die "nginx -t fails before any change; leaving nginx alone"
+  nginx_layout_ok || die "nginx does not include /etc/nginx/sites-enabled/*; leaving nginx alone"
+  not_first_site_ok || die "no site is read before $(basename "$SITE_ENABLED"); refusing to change nginx"
   before=$(snapshot_sites)
   if [[ -f $SITE_AVAILABLE ]]; then
     backup_site=$(mktemp)
@@ -466,7 +470,7 @@ install_all() {
   nginx_layout_ok || die "nginx does not include /etc/nginx/sites-enabled/*"
   host_names_taken && die "a COMBIND host name is already configured in nginx"
   loopback_ports_busy && die "127.0.0.1:$USER_PORT or :$ADMIN_PORT is already in use"
-  last_site_ok || die "another site sorts after $(basename "$SITE_ENABLED")"
+  not_first_site_ok || die "no site is read before $(basename "$SITE_ENABLED"): COMBIND would become a default server"
   install_base
   activate
   obtain_certificate

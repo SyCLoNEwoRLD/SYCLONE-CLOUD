@@ -1,6 +1,6 @@
 # COMBIND ULTRA CLOUD — the two portals, TLS-terminated here and proxied to the hub on loopback.
 # Installed as /etc/nginx/sites-available/zzz-combind (+ link in sites-enabled) by remote.sh;
-# named to be read last, so COMBIND never becomes any port's default server. Only the two
+# named to be read late (never first), so COMBIND never becomes any port's default server. Only the two
 # COMBIND host names are matched, so no other site on the server changes.
 
 # Access log without query strings: OAuth callbacks carry one-time codes in the query.
